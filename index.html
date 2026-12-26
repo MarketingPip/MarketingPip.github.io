@@ -28,6 +28,9 @@
     body{margin:0;background:#f8f7f2;color:#1c1917;font-family:Inter,Arial,sans-serif}
     *,*::before,*::after{box-sizing:border-box}
     .serif,h1,h2,h3{font-family:"Playfair Display",Georgia,serif}
+    /* Match the first visible section before the generated Tailwind file arrives. */
+    #main-view>section:first-child{width:100%;max-width:80rem;margin-inline:auto;padding:6rem 1.5rem;display:grid;grid-template-columns:minmax(0,1fr);gap:3rem;align-items:center}
+    @media(min-width:768px){#main-view>section:first-child{grid-template-columns:repeat(2,minmax(0,1fr));padding-block:8rem}}
     .glass-nav{background:rgba(248,247,242,.88);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
     #main-view{opacity:1}
     #menu-overlay[hidden],#mobile-menu[hidden]{display:none}
