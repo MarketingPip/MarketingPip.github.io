@@ -1,0 +1,45 @@
+name: SEO, accessibility and first-paint quality
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: site-quality-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build:prod
+      - run: npm run audit:static
+      - run: npx playwright install --with-deps chromium
+      - name: Browser and Lighthouse regression checks
+        shell: bash
+        run: |
+          export CHROME_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          export AUDIT_ARTIFACT_DIR=audit-results/browser
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory dist > /tmp/site-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for try in {1..20}; do
+            if curl --fail --silent http://127.0.0.1:8080/ > /dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:8080/ > /dev/null
+          npm run audit:browser -- http://127.0.0.1:8080/
+          npm run audit:lighthouse -- http://127.0.0.1:8080/
+      - name: Publish audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-quality
+          path: audit-results/
+          if-no-files-found: warn

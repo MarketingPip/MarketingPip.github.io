@@ -1,30 +1,77 @@
-# SEO and first-render quality checks
+# SEO, identity and first-render quality
 
-This repository is a static GitHub Pages portfolio. The main HTML already contains meaningful content. Keep it server-rendered; do not hide the body until JavaScript executes.
+The portfolio is static HTML served by GitHub Pages. No client-side framework,
+hydration, remote scripts or delayed stylesheet loader is needed to render the
+page. The production build compiles Tailwind and inlines the complete minified
+CSS (7 KB gzip budget) so even a direct fragment URL is fully styled at paint.
+System serif/sans-serif font stacks avoid webfont requests, invisible text and
+late font substitution even on a cold slow connection. The first attempt with
+optional local fonts still swapped during an instrumented slow-font test, so
+they were deliberately removed. The social preview is a
+local branded card, not a photograph or unrelated avatar.
 
-## Run locally
+## Reproduce the release checks
+
+Use Node 24 and a supported Chromium build:
 
 ```sh
-npm install
+npm ci
 npm run build:prod
 npm run audit:static
+npx playwright install --with-deps chromium
 npm run serve
 ```
 
-Test `http://localhost:8080/` in desktop and mobile Chrome with JavaScript enabled and disabled. Use a throttled connection and cache disabled for first-paint inspection.
+In another terminal:
 
-## Lighthouse and Core Web Vitals
+```sh
+export CHROME_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+export AUDIT_ARTIFACT_DIR=audit-results/browser
+npm run audit:browser -- http://127.0.0.1:8080/
+npm run audit:lighthouse -- http://127.0.0.1:8080/
+```
 
-Run Lighthouse on **both mobile and desktop**, for **Performance, Accessibility, Best Practices and SEO**, on the production deployment as well as the local build. Save reports and captured screenshots rather than assuming a score. Suggested goals: 90+ for each Lighthouse category where practical, LCP ≤ 2.5 s, CLS ≤ 0.1 and INP ≤ 200 ms in field data. These are goals, not measured results.
+The pull request workflow runs these same commands and uploads screenshots and
+Lighthouse JSON/HTML reports. The gate covers the **median of three runs** for
+mobile and desktop: 95+ Performance, all runs 100 Accessibility/Best
+Practices/SEO; median LCP ≤ 2.5 s, TBT ≤ 200 ms, CLS ≤ 0.1. Scores can vary
+with CPU and browser conditions; inspect individual reports and warnings.
+The deployed site must be audited separately from localhost. Lab results are
+not field Core Web Vitals (particularly INP).
 
-Check:
-- First paint shows the background, typography and hero without white flash, invisible content or layout jumps.
-- `dist/css/styles.min.css` exists and styles apply without JavaScript.
-- Mobile nav opens, traps focus, closes with Escape, overlay or close button, restores focus and scroll; external links remain new-tab, internal anchors remain same-tab.
-- No console errors, broken external links, overflow at narrow widths or unannounced motion when reduced motion is requested.
-- Inspect both initial rendering and back/forward navigation; test with slow font loading / offline fonts.
-- Check canonical URL, sitemap, robots.txt, social cards, visible headings, links and JSON-LD using validators.
+Browser checks cover layout at 320/390/768/1440 px, initially hidden modal,
+keyboard/focus, anchor scrolling, resize, reduced motion, JS-disabled
+navigation, resource failures and network-independent first paint. Static checks verify
+the built entity graph, links, assets, sitemap and robots. Deployment uses the
+same fail-fast build and static gate; dependencies are locked with npm ci.
 
-The old inline font stylesheet defined 33 `@font-face` rules and was removed. A small subset now loads from CSS, and first-paint layout styles are inline. The third-party body-scroll-lock module was removed from the menu path. Schema should not describe invisible FAQ content. The `<base target="_blank">` element was removed so in-page navigation is not redirected into a new tab.
+## Google's entity and indexing process
 
-Do not promise a particular Lighthouse score without recording an actual browser audit. For layout stability, compare first and final screenshots and a Performance trace.
+- The canonical homepage is `https://marketingpip.github.io/`. Keep URLs,
+  visible identity, description, titles and canonical consistent.
+- The ProfilePage identifies Jared Van Valkengoed as its main Person, and the
+  WebSite identifies him as publisher. MarketingPipeline has a separate
+  Organization ID and a founder reference. Personal `sameAs` links only point
+  to Jared's verified personal profiles, not to the organization.
+- Maintain genuine external corroboration. The
+  [Snefru textbook's acknowledgments](https://learningc.org/cover)
+  explicitly credit Jared for developing the interactive code-block library.
+  The site links this documented contribution and the project. This does not
+  imply university enrollment, employment or authorship of the textbook.
+- When an approved real profile photo is available, use a stable crawlable
+  image URL in Person.image, with matching visible image content. Do not
+  identify an avatar or branded graphic as a picture of the person.
+- After deployment, run the
+  [Rich Results Test](https://search.google.com/test/rich-results) and
+  [Schema Markup Validator](https://validator.schema.org/). Verify the URL
+  prefix property in [Search Console](https://search.google.com/search-console),
+  submit the sitemap and inspect/request indexing for the canonical homepage.
+- [Knowledge Panel claiming](https://support.google.com/knowledgepanel/answer/7534902)
+  is only possible if Google displays an eligible claimable panel. Search
+  Console ownership, schema or Lighthouse scores alone do not create one.
+  Google generates panels from multiple sources. Verification may require
+  the owner's official account or additional evidence.
+
+Official documentation: [ProfilePage](https://developers.google.com/search/docs/appearance/structured-data/profile-page),
+[structured data guidelines](https://developers.google.com/search/docs/appearance/structured-data/sd-policies),
+[knowledge panels](https://support.google.com/knowledgepanel/answer/9163198).

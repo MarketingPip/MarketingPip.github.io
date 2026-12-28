@@ -3,17 +3,23 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "postcss src/css/input.css -o dist/css/styles.min.css && cp -r src/index.html dist/ && cp -r src/js dist/ 2>/dev/null || true",
-    "build:prod": "NODE_ENV=production postcss src/css/input.css -o dist/css/styles.min.css && cp index.html dist/ && cp robots.txt dist/  && cp sitemap.xml dist/  && cp -r src/js dist/ 2>/dev/null || true",
-    "watch": "postcss src/css/input.css -o dist/css/styles.min.css --watch",
+    "build": "node scripts/build.mjs",
+    "build:prod": "node scripts/build.mjs",
     "serve": "python3 -m http.server 8080 --directory dist",
-    "audit:static": "node scripts/audit-static.mjs"
+    "audit:static": "node scripts/audit-static.mjs",
+    "audit:browser": "node scripts/audit-browser.mjs",
+    "audit:lighthouse": "node scripts/audit-lighthouse.mjs"
   },
   "devDependencies": {
     "autoprefixer": "^10.4.19",
     "cssnano": "^7.0.3",
+    "lighthouse": "13.9.1",
+    "playwright": "1.66.1",
     "postcss": "^8.4.38",
     "postcss-cli": "^11.0.0",
     "tailwindcss": "^3.4.4"
+  },
+  "engines": {
+    "node": ">=22.19"
   }
 }
