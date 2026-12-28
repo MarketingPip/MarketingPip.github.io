@@ -2,44 +2,58 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Your custom styles that were in <style> tags */
+/* Full minified CSS is inlined. System font stacks intentionally eliminate
+   webfont downloads and late font swaps on the first visit. */
 @layer base {
+  :root { color-scheme: light; }
+  html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
   body {
-    font-family: 'Inter', sans-serif;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
     background-color: #f8f7f2;
+    color: #1c1917;
   }
+  h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; }
+  :focus-visible { outline: 2px solid #78350f; outline-offset: 4px; }
 }
 
 @layer components {
   .glass-nav {
-    background-color: rgba(248, 247, 242, 0.8);
+    background-color: rgba(248, 247, 242, 0.88);
     backdrop-filter: blur(8px);
   }
-  
-  .serif {
-    font-family: 'Playfair Display', serif;
-  }
+  .serif { font-family: Georgia, "Times New Roman", serif; }
 }
-
-@layer utilities {
-  .text-shadow-sm {
-    text-shadow: 0 1px 2px rgba(0,0,0,0.1);
-  }
+.hero-title { font-size: clamp(2.75rem, 5.1vw, 4.5rem); overflow-wrap: anywhere; }
+.skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 50;
+  padding: 0.75rem 1rem;
+  color: #1c1917;
+  background: #fff;
+  transform: translateY(-160%);
 }
-
-/* Print styles */
+.skip-link:focus { transform: none; }
+#menu-toggle[hidden], .mobile-menu:not([open]) { display: none; }
+.mobile-menu {
+  margin: 0 0 0 auto;
+  width: min(100%, 20rem);
+  height: 100%;
+  max-height: none;
+  max-width: none;
+  overflow-y: auto;
+}
+.mobile-menu::backdrop { background: rgb(28 25 23 / 25%); backdrop-filter: blur(4px); }
+@media (max-width: 639px) {
+  .mobile-menu { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
 @media print {
-  @page { margin: 0; }
-  body {
-    margin: 2cm;
-    background: white !important;
-    color: black !important;
-  }
-  nav, footer, button, .no-print {
-    display: none !important;
-  }
-}
-
-html {
-  scroll-behavior: smooth;
+  @page { margin: 2cm; }
+  body { background: white !important; color: black !important; }
+  nav, footer, button, .no-print, .skip-link { display: none !important; }
 }
