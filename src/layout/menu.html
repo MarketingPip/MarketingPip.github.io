@@ -1,0 +1,40 @@
+<script>
+(() => {
+  const toggle = document.getElementById('menu-toggle');
+  const panel = document.getElementById('mobile-menu');
+  if (!toggle || !panel || typeof panel.showModal !== 'function') return;
+  const desktop = matchMedia('(min-width: 768px)');
+  let previousOverflow = '';
+  let activeTarget = null;
+  toggle.hidden = false;
+  toggle.addEventListener('click', () => {
+    if (desktop.matches || panel.open) return;
+    activeTarget = null;
+    previousOverflow = document.body.style.overflow;
+    panel.showModal();
+    document.body.style.overflow = 'hidden';
+    toggle.setAttribute('aria-expanded', 'true');
+  });
+  panel.querySelector('[data-close-btn]').addEventListener('click', () => panel.close());
+  panel.addEventListener('click', event => {
+    if (event.target === panel) panel.close();
+  });
+  panel.addEventListener('close', () => {
+    document.body.style.overflow = previousOverflow;
+    toggle.setAttribute('aria-expanded', 'false');
+    if (activeTarget) {
+      activeTarget.focus({ preventScroll: true });
+      activeTarget = null;
+    } else if (!desktop.matches) {
+      toggle.focus({ preventScroll: true });
+    }
+  });
+  panel.querySelectorAll('a[href^="#"], a[href^="/#"]').forEach(link => link.addEventListener('click', () => {
+    activeTarget = link.pathname === location.pathname ? document.getElementById(link.hash.slice(1)) : null;
+    panel.close();
+  }));
+  desktop.addEventListener('change', event => {
+    if (event.matches && panel.open) panel.close();
+  });
+})();
+</script>

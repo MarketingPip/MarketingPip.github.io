@@ -4,12 +4,14 @@ module.exports = {
     '*.html',
     './src/**/*.html',
     './src/**/*.js',
+    './src/**/*.mjs',
+    './scripts/build.mjs',
   ],
   theme: {
     extend: {
       fontFamily: {
-        sans: ['system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Arial', 'sans-serif'],
-        serif: ['Georgia', 'Times New Roman', 'serif'],
+        sans: ['JVV Site Sans', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Arial', 'sans-serif'],
+        serif: ['JVV Editorial Serif', 'Georgia', 'Times New Roman', 'serif'],
       },
       colors: {
         stone: {

@@ -36,6 +36,9 @@ jobs:
           curl --fail --silent http://127.0.0.1:8080/ > /dev/null
           npm run audit:browser -- http://127.0.0.1:8080/
           npm run audit:lighthouse -- http://127.0.0.1:8080/
+          for slug in code-runner-web-component termino-js emoji-fallback-js; do
+            LH_RUNS=1 LH_ARTIFACT_DIR="audit-results/lighthouse/$slug" npm run audit:lighthouse -- "http://127.0.0.1:8080/projects/$slug/"
+          done
       - name: Publish audit evidence
         if: always()
         uses: actions/upload-artifact@v4
