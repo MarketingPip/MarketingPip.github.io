@@ -2,14 +2,15 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { auditTarget, guardAuditRequest, installPaintProbe, validatePaintObservation } from './audit-browser-contract.mjs';
 
-const url = new URL(process.argv[2] || process.env.AUDIT_URL || 'http://127.0.0.1:8080/');
+const url = auditTarget(process.argv[2] || process.env.AUDIT_URL || 'http://127.0.0.1:8080/');
 const artifactDir = process.env.AUDIT_ARTIFACT_DIR;
 const onlyCase = process.env.AUDIT_CASE;
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH || undefined,
   headless: true,
-  args: ['--no-sandbox', '--disable-dev-shm-usage'],
+  chromiumSandbox: true,
 });
 let passes = 0;
 
@@ -21,36 +22,53 @@ async function screenshot(page, name) {
 
 async function test(name, options, run) {
   if (onlyCase && name !== onlyCase) return;
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', ...options });
-  const page = await context.newPage();
-  page.setDefaultTimeout(10_000);
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', ...options, serviceWorkers: 'block' });
+  let page;
+  let closed = false;
+  const denied = new Set();
+  const observingPaint = name === 'first-paint-no-font-network-or-swap';
   const errors = new Set();
   const externalRequests = new Set();
-  page.on('pageerror', error => errors.add('Page error: ' + error.message));
-  page.on('console', entry => {
-    if (entry.type() === 'error') errors.add('Console: ' + entry.text());
-  });
-  page.on('response', response => {
-    if (response.status() >= 400) errors.add(response.status() + ' ' + response.url());
-  });
-  page.on('requestfailed', request => errors.add('Request failed: ' + request.url() + ' (' + request.failure()?.errorText + ')'));
-  page.on('request', request => {
-    const requested = new URL(request.url());
-    if (['http:', 'https:'].includes(requested.protocol) && requested.origin !== url.origin) {
-      externalRequests.add(request.url());
-    }
-  });
   try {
+    // Install guards and the observation before any audited document exists.
+    await context.route('**/*', route => guardAuditRequest(route, url.origin, {
+      deny: reason => denied.add(reason),
+      denyFonts: observingPaint,
+    }));
+    await context.routeWebSocket('**/*', socket => {
+      denied.add('unexpected audit WebSocket: ' + socket.url());
+      socket.close();
+    });
+    if (observingPaint) await context.addInitScript(installPaintProbe);
+    page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    page.on('pageerror', error => errors.add('Page error: ' + error.message));
+    page.on('console', entry => {
+      if (entry.type() === 'error') errors.add('Console: ' + entry.text());
+    });
+    page.on('response', response => {
+      if (response.status() >= 400) errors.add(response.status() + ' ' + response.url());
+    });
+    page.on('requestfailed', request => errors.add('Request failed: ' + request.url() + ' (' + request.failure()?.errorText + ')'));
+    page.on('request', request => {
+      const requested = new URL(request.url());
+      if (['http:', 'https:'].includes(requested.protocol) && requested.origin !== url.origin) {
+        externalRequests.add(request.url());
+      }
+    });
     await run(page);
+    await context.close();
+    closed = true;
+    assert.deepEqual([...denied], [], 'blocked audit network traffic or route failure');
     assert.deepEqual([...errors], [], 'unexpected browser/network errors');
     assert.deepEqual([...externalRequests], [], 'first-party-only page resources');
     passes++;
     console.log('PASS ' + name);
   } catch (error) {
-    try { await screenshot(page, 'FAIL-' + name.replace(/[^a-z\d]+/gi, '-')); } catch { /* original error is more useful */ }
+    try { if (page && !closed) await screenshot(page, 'FAIL-' + name.replace(/[^a-z\d]+/gi, '-')); } catch { /* original error is more useful */ }
     throw new Error(name + ': ' + error.message, { cause: error });
   } finally {
-    await context.close();
+    if (!closed) await context.close();
   }
 }
 
@@ -83,7 +101,7 @@ async function checkLayout(page) {
     assert.ok(rect.left >= -1 && rect.right <= dimensions.viewport + 1, 'hero text is outside viewport: ' + JSON.stringify(rect));
   }
   assert.ok(dimensions.fontSize >= 30, 'hero typography did not apply');
-  assert.notEqual(dimensions.bg, 'rgba(0, 0, 0, 0)', 'body must have first-paint background');
+  assert.notEqual(dimensions.bg, 'rgba(0, 0, 0, 0)', 'body must have an observed background');
   assert.equal(dimensions.mainOpacity, '1', 'do not conceal content');
   assert.equal(dimensions.links, 0, 'no external render-blocking stylesheet; production CSS should be inline');
   assert.ok(await page.locator('main h1').isVisible(), 'hero is visible');
@@ -243,17 +261,7 @@ try {
   });
 
   await test('first-paint-no-font-network-or-swap', { viewport: { width: 390, height: 844 }, reducedMotion: 'no-preference' }, async page => {
-    const fontRequests = [];
-    // Any future font request is a regression for the system-font policy. Block
-    // it so the test also exercises the first render when fonts are unavailable.
-    await page.route('**/*', async route => {
-      if (route.request().resourceType() === 'font') {
-        fontRequests.push(route.request().url());
-        await route.abort();
-      } else {
-        await route.continue();
-      }
-    });
+    // The pre-navigation context guard denies fonts before sending them.
     const response = await page.goto(url.href, { waitUntil: 'domcontentloaded' });
     assert.ok(response?.ok());
     const faces = await page.evaluate(() => {
@@ -279,30 +287,36 @@ try {
     assert.equal(await featured.getByRole('link', { name: 'Code Runner Web Component' }).getAttribute('href'), 'https://github.com/MarketingPipeline/Code-Runner-Web-Component');
     assert.equal(await featured.getByRole('link', { name: 'Snefru: Learning Programming with C' }).getAttribute('href'), 'https://learningc.org/cover');
     assert.ok(await featured.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'featured contribution fits mobile width');
-    await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length > 0);
+    await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint', 'paint').length > 0);
     await checkLayout(page);
+    let postFcpScreenshot = null;
     if (artifactDir) {
       const cdp = await page.context().newCDPSession(page);
-      const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
-      await mkdir(artifactDir, { recursive: true });
-      await writeFile(path.join(artifactDir, 'first-contentful-paint.png'), Buffer.from(shot.data, 'base64'));
-      await cdp.detach();
+      const captureStartedAt = await page.evaluate(() => performance.now());
+      try {
+        const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+        const captureCompletedAt = await page.evaluate(() => performance.now());
+        await mkdir(artifactDir, { recursive: true });
+        await writeFile(path.join(artifactDir, 'post-fcp-diagnostic.png'), Buffer.from(shot.data, 'base64'));
+        postFcpScreenshot = { captureStartedAt, captureCompletedAt,
+          scope: 'CDP screenshot after FCP polling and layout checks; not the FCP frame' };
+      } finally { await cdp.detach(); }
     }
-    const measure = () => page.evaluate(() => {
-      const range = document.createRange();
-      range.selectNodeContents(document.querySelector('h1'));
-      const rects = [...range.getClientRects()].map(rect => [rect.x, rect.y, rect.width, rect.height]);
-      const hero = document.querySelector('h1').getBoundingClientRect();
-      return { rects, hero: [hero.x, hero.y, hero.width, hero.height] };
-    });
-    const before = await measure();
     await page.waitForLoadState('load');
     await page.evaluate(() => document.fonts.ready.then(() => true));
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    const after = await measure();
-    await screenshot(page, 'first-paint-settled');
-    assert.deepEqual(fontRequests, [], 'no font requests during initial or settled rendering');
-    assert.deepEqual(after, before, 'hero text geometry stays identical from first contentful paint through settled rendering');
+    const report = await page.evaluate(() => window.__portfolioAuditPaint.finish());
+    await screenshot(page, 'settled-rendering');
+    if (artifactDir) {
+      await writeFile(path.join(artifactDir, 'paint-observations.json'), JSON.stringify({ ...report, postFcpScreenshot }, null, 2) + '\n');
+    }
+    const summary = validatePaintObservation(report);
+    if (postFcpScreenshot) {
+      assert.ok(postFcpScreenshot.captureStartedAt >= report.fcp
+        && postFcpScreenshot.captureCompletedAt >= postFcpScreenshot.captureStartedAt,
+        'post-FCP diagnostic screenshot timing');
+    }
+    console.log('Observed paint timing: ' + JSON.stringify(summary));
   });
 
   assert.ok(passes > 0, 'AUDIT_CASE did not match any test');
