@@ -264,6 +264,21 @@ try {
     });
     assert.equal(faces, 0, 'production typography uses system fonts; no downloadable font-face definitions');
     assert.equal(await page.locator('link[rel="preload"][as="font"]').count(), 0, 'no font preload requests');
+    // Original headings use the body sans stack, while serif is opt-in.
+    const typography = await page.evaluate(() => {
+      const family = selector => getComputedStyle(document.querySelector(selector)).fontFamily;
+      return { body: family('body'), hero: family('h1'), project: family('#code-runner-title'), section: family('#projects > h2.serif') };
+    });
+    assert.equal(typography.hero, typography.body, 'hero uses body sans typography');
+    assert.equal(typography.project, typography.body, 'featured contribution uses body sans typography');
+    assert.notEqual(typography.section, typography.body, 'explicit serif section retains its own stack');
+    assert.match(typography.section, /Georgia/i);
+    const featured = page.getByRole('article', { name: 'Code Runner Web Component', exact: true });
+    assert.equal(await featured.count(), 1, 'one semantic featured contribution');
+    assert.equal(await featured.getByRole('heading', { name: 'Code Runner Web Component', level: 3 }).count(), 1);
+    assert.equal(await featured.getByRole('link', { name: 'Code Runner Web Component' }).getAttribute('href'), 'https://github.com/MarketingPipeline/Code-Runner-Web-Component');
+    assert.equal(await featured.getByRole('link', { name: 'Snefru: Learning Programming with C' }).getAttribute('href'), 'https://learningc.org/cover');
+    assert.ok(await featured.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'featured contribution fits mobile width');
     await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length > 0);
     await checkLayout(page);
     if (artifactDir) {

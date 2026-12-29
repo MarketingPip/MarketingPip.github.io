@@ -12,7 +12,7 @@
     background-color: #f8f7f2;
     color: #1c1917;
   }
-  h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; }
+  /* Preserve the original sans heading hierarchy; serif is explicit. */
   :focus-visible { outline: 2px solid #78350f; outline-offset: 4px; }
 }
 
