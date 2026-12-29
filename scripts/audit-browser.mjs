@@ -311,7 +311,7 @@ try {
     await cdp.send('DOM.enable');
     await cdp.send('CSS.enable');
     const { root } = await cdp.send('DOM.getDocument');
-    for (const [selector, family] of [['main h1', 'JVV Editorial Serif'], ['main h1 span', 'JVV Editorial Serif'], ['main p', 'JVV Site Sans']]) {
+    for (const [selector, family] of [['main h1', 'JVV Site Sans'], ['main h1 span', 'JVV Editorial Serif'], ['main p', 'JVV Site Sans']]) {
       const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector });
       assert.ok(nodeId, 'rendered text node: ' + selector);
       const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
@@ -319,6 +319,10 @@ try {
         selector + ' must use actual embedded ' + family + ': ' + JSON.stringify(fonts));
     }
     assert.equal(await page.locator('main h1 span').evaluate(el => getComputedStyle(el).fontStyle), 'italic');
+    // Preserve the pre-SEO site's intended sans/serif roles, not just the font files.
+    for (const [selector, family] of [['.hero-title', 'JVV Site Sans'], ['.hero-title .serif', 'JVV Editorial Serif'], ['#projects h2', 'JVV Editorial Serif'], ['.project-title', 'JVV Site Sans'], ['.glass-nav .serif', 'JVV Editorial Serif']]) {
+      assert.ok((await page.locator(selector).first().evaluate(el => getComputedStyle(el).fontFamily)).includes(family), selector + ' typography role');
+    }
     const fcpMs = await page.evaluate(() => performance.getEntriesByName('first-contentful-paint')[0].startTime);
 
     // Capture the settled compositor frame while tracing is still active.

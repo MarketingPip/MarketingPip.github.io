@@ -11,7 +11,6 @@
     background-color: #f8f7f2;
     color: #1c1917;
   }
-  h1, h2, h3 { font-family: "JVV Editorial Serif", Georgia, "Times New Roman", serif; }
   :focus-visible { outline: 2px solid #78350f; outline-offset: 4px; }
 }
 
@@ -68,7 +67,7 @@
   }
   .project-card:hover { @apply shadow-sm; }
   .project-category { @apply text-xs uppercase tracking-widest text-stone-600 mb-4 block; }
-  .project-title { font-family: "JVV Editorial Serif", Georgia, "Times New Roman", serif; @apply text-2xl mb-4 font-semibold leading-snug; overflow-wrap: anywhere; }
+  .project-title { @apply text-2xl mb-4 font-semibold leading-snug; overflow-wrap: anywhere; }
   .project-description { @apply text-sm text-stone-700 leading-relaxed; }
   .project-link {
     @apply self-start text-xs font-bold tracking-wide underline underline-offset-4 text-stone-900 mt-6;

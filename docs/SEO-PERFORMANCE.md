@@ -5,7 +5,10 @@ hydration, remote scripts or delayed stylesheet loader is needed to render the
 page. The production build compiles Tailwind and inlines the complete minified
 CSS (7 KB gzip budget) so even a direct fragment URL is fully styled at paint.
 The original visual typography is restored using licensed Latin WOFF2 subsets
-of Inter and Playfair Display (including italic). The font faces are inline,
+of Inter and Playfair Display (including italic). The original sans/serif roles
+are preserved: body, first name and ordinary project headings use Inter; the
+explicit editorial serif elements (surname, logo, section labels and quote) use
+Playfair Display. The font faces are inline,
 and a short head script starts their decoding before body layout. This avoids
 an independent font request and late stylesheet injection. It is a measured
 rendering strategy, not a universal guarantee against invisible or fallback
