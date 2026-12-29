@@ -4,11 +4,19 @@ The portfolio is static HTML served by GitHub Pages. No client-side framework,
 hydration, remote scripts or delayed stylesheet loader is needed to render the
 page. The production build compiles Tailwind and inlines the complete minified
 CSS (7 KB gzip budget) so even a direct fragment URL is fully styled at paint.
-System serif/sans-serif font stacks avoid webfont requests, invisible text and
-late font substitution even on a cold slow connection. The first attempt with
-optional local fonts still swapped during an instrumented slow-font test, so
-they were deliberately removed. The social preview is a
-local branded card, not a photograph or unrelated avatar.
+The original production HTML at Git commit `3acb32ec355073048bdff859df0427025f45a52f`
+declared Inter for body and Playfair Display for h1, h2, h3 and explicit serif
+text, with generic sans-serif/serif fallbacks. Preserve those family lists.
+That original HTML also declared 33 remote font faces (15 distinct URLs) with
+`font-display: swap`; those historical declarations remain in Git history but
+are deliberately not reactivated. There are no bundled WOFF2 files in this
+checkout. The current no-download policy avoids waiting for remote font
+downloads; if Inter or Playfair Display is not locally installed, the generic
+fallback is used. Exact historical webfont glyph fidelity and a no-swap visual
+claim are therefore not established by this source change. Restoring the actual
+font files requires separately authorized, verified local assets and new
+cold-load browser measurements. The social preview is a local branded card,
+not a photograph or unrelated avatar.
 
 ## Reproduce the release checks
 

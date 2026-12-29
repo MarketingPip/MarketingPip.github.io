@@ -270,17 +270,22 @@ try {
       ), 0);
       return [...document.styleSheets].reduce((total, sheet) => total + count(sheet.cssRules), 0);
     });
-    assert.equal(faces, 0, 'production typography uses system fonts; no downloadable font-face definitions');
+    assert.equal(faces, 0, 'production typography has no downloadable font-face definitions');
     assert.equal(await page.locator('link[rel="preload"][as="font"]').count(), 0, 'no font preload requests');
-    // Original headings use the body sans stack, while serif is opt-in.
+    // Original production HTML declared Inter for body and Playfair Display
+    // for h1/h2/h3/.serif. Computed family lists confirm the declared cascade,
+    // not which physically installed font rendered each glyph.
     const typography = await page.evaluate(() => {
       const family = selector => getComputedStyle(document.querySelector(selector)).fontFamily;
-      return { body: family('body'), hero: family('h1'), project: family('#code-runner-title'), section: family('#projects > h2.serif') };
+      return { body: family('body'), hero: family('h1'), heroSerif: family('h1 .serif'),
+        project: family('#code-runner-title'), section: family('#projects > h2.serif'),
+        ordinaryProject: family('#projects .grid h3') };
     });
-    assert.equal(typography.hero, typography.body, 'hero uses body sans typography');
-    assert.equal(typography.project, typography.body, 'featured contribution uses body sans typography');
-    assert.notEqual(typography.section, typography.body, 'explicit serif section retains its own stack');
-    assert.match(typography.section, /Georgia/i);
+    const families = stack => stack.split(',').map(name => name.trim().replace(/^["']|["']$/g, ''));
+    assert.deepEqual(families(typography.body), ['Inter', 'sans-serif'], 'original body family list');
+    for (const name of ['hero', 'heroSerif', 'project', 'section', 'ordinaryProject']) {
+      assert.deepEqual(families(typography[name]), ['Playfair Display', 'serif'], 'original heading/serif family list: ' + name);
+    }
     const featured = page.getByRole('article', { name: 'Code Runner Web Component', exact: true });
     assert.equal(await featured.count(), 1, 'one semantic featured contribution');
     assert.equal(await featured.getByRole('heading', { name: 'Code Runner Web Component', level: 3 }).count(), 1);
