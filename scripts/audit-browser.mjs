@@ -442,7 +442,14 @@ try {
         await page.waitForLoadState('load');
         await page.evaluate(() => document.fonts.ready.then(() => true));
         await checkAnchor(page, 'projects');
-        if (project.slug === 'code-runner-web-component') await screenshot(page, 'featured-projects-' + mode.name);
+        if (project.slug === 'code-runner-web-component') {
+          const position = await page.locator('#projects h2').evaluate(el => ({
+            top: el.getBoundingClientRect().top,
+            navBottom: document.querySelector('.glass-nav').getBoundingClientRect().bottom,
+          }));
+          assert.ok(position.top >= position.navBottom && position.top <= position.navBottom + 48, 'project heading positioned near fixed header');
+          await screenshot(page, 'featured-projects-' + mode.name);
+        }
         const homeProjectPaths = await page.locator('#projects a[href^="/projects/"]').evaluateAll(links =>
           [...new Set(links.map(link => new URL(link.href).pathname))]);
         assert.deepEqual(homeProjectPaths.slice(0, 3).sort(), [...expectedProjectPaths].sort(), 'three featured project links on homepage');

@@ -57,6 +57,10 @@
   nav, footer, button, .no-print, .skip-link { display: none !important; }
 }
 
+/* The noninteractive fragment target receives focus for navigation, but
+   interactive links and buttons retain the visible keyboard ring. */
+#projects:focus-visible { outline: none; }
+
 /* Editorial project cards and case-study pages share the original visual language. */
 @layer components {
   .project-card {
