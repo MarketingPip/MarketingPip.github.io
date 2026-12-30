@@ -39,8 +39,23 @@ npm run audit:browser -- http://127.0.0.1:8080/
 npm run audit:lighthouse -- http://127.0.0.1:8080/
 ```
 
-The pull request workflow runs these same commands and uploads screenshots and
-Lighthouse JSON/HTML reports. The gate covers the **median of three runs** for
+The Lighthouse command intentionally fails closed at the live admission
+guard in this revision. The pinned 13.9.1 CLI argument plan accepts only the
+canonical loopback root with an explicit unprivileged port and does not disable
+the Chrome sandbox. However, the Playwright browser audit uses context request
+routes that refuse external origins and redirects; those routes do not protect
+a separate Lighthouse-launched browser. Local URL checks and final report URL
+checks are not a network isolation boundary. Before enabling a live run, an
+independently reviewed trusted runner adapter must establish real Chrome
+sandboxing and enforce exact-origin traffic/redirect containment before
+navigation (including subresources and WebSockets), with bounded process
+ownership and teardown. Caller-provided flags or environment assertions are not
+admission evidence. This guard must not be bypassed; a blocked run is HOLD, not
+a successful Lighthouse score.
+
+The pull request workflow invokes these commands and uploads screenshots and
+Lighthouse JSON/HTML reports when produced; until trusted admission is integrated,
+the Lighthouse release gate remains blocked. The gate covers the **median of three runs** for
 mobile and desktop: 95+ Performance, all runs 100 Accessibility/Best
 Practices/SEO; median LCP ≤ 2.5 s, TBT ≤ 200 ms, CLS ≤ 0.1. Scores can vary
 with CPU and browser conditions; inspect individual reports and warnings.
