@@ -2,14 +2,15 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { auditTarget, guardAuditRequest } from './audit-browser-contract.mjs';
 
-const url = new URL(process.argv[2] || process.env.AUDIT_URL || 'http://127.0.0.1:8080/');
+const url = auditTarget(process.argv[2] || process.env.AUDIT_URL || 'http://127.0.0.1:8080/');
 const artifactDir = process.env.AUDIT_ARTIFACT_DIR;
 const onlyCase = process.env.AUDIT_CASE;
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH || undefined,
   headless: true,
-  args: ['--no-sandbox', '--disable-dev-shm-usage'],
+  chromiumSandbox: true,
 });
 let passes = 0;
 
@@ -21,36 +22,52 @@ async function screenshot(page, name) {
 
 async function test(name, options, run) {
   if (onlyCase && name !== onlyCase) return;
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', ...options });
-  const page = await context.newPage();
-  page.setDefaultTimeout(10_000);
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', ...options, serviceWorkers: 'block' });
+  let page;
+  let closed = false;
+  const denied = new Set();
+  const observingPaint = name === 'first-paint-no-font-network-or-swap';
   const errors = new Set();
   const externalRequests = new Set();
-  page.on('pageerror', error => errors.add('Page error: ' + error.message));
-  page.on('console', entry => {
-    if (entry.type() === 'error') errors.add('Console: ' + entry.text());
-  });
-  page.on('response', response => {
-    if (response.status() >= 400) errors.add(response.status() + ' ' + response.url());
-  });
-  page.on('requestfailed', request => errors.add('Request failed: ' + request.url() + ' (' + request.failure()?.errorText + ')'));
-  page.on('request', request => {
-    const requested = new URL(request.url());
-    if (['http:', 'https:'].includes(requested.protocol) && requested.origin !== url.origin) {
-      externalRequests.add(request.url());
-    }
-  });
   try {
+    // Install guards and the observation before any audited document exists.
+    await context.route('**/*', route => guardAuditRequest(route, url.origin, {
+      deny: reason => denied.add(reason),
+      denyFonts: observingPaint,
+    }));
+    await context.routeWebSocket('**/*', socket => {
+      denied.add('unexpected audit WebSocket: ' + socket.url());
+      socket.close();
+    });
+    page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    page.on('pageerror', error => errors.add('Page error: ' + error.message));
+    page.on('console', entry => {
+      if (entry.type() === 'error') errors.add('Console: ' + entry.text());
+    });
+    page.on('response', response => {
+      if (response.status() >= 400) errors.add(response.status() + ' ' + response.url());
+    });
+    page.on('requestfailed', request => errors.add('Request failed: ' + request.url() + ' (' + request.failure()?.errorText + ')'));
+    page.on('request', request => {
+      const requested = new URL(request.url());
+      if (['http:', 'https:'].includes(requested.protocol) && requested.origin !== url.origin) {
+        externalRequests.add(request.url());
+      }
+    });
     await run(page);
+    await context.close();
+    closed = true;
+    assert.deepEqual([...denied], [], 'blocked audit network traffic or route failure');
     assert.deepEqual([...errors], [], 'unexpected browser/network errors');
     assert.deepEqual([...externalRequests], [], 'first-party-only page resources');
     passes++;
     console.log('PASS ' + name);
   } catch (error) {
-    try { await screenshot(page, 'FAIL-' + name.replace(/[^a-z\d]+/gi, '-')); } catch { /* original error is more useful */ }
+    try { if (page && !closed) await screenshot(page, 'FAIL-' + name.replace(/[^a-z\d]+/gi, '-')); } catch { /* original error is more useful */ }
     throw new Error(name + ': ' + error.message, { cause: error });
   } finally {
-    await context.close();
+    if (!closed) await context.close();
   }
 }
 
@@ -243,18 +260,6 @@ try {
   });
 
   await test('first-paint-no-font-network-or-swap', { viewport: { width: 390, height: 844 }, reducedMotion: 'no-preference' }, async page => {
-    const fontRequests = [];
-    // Data-URI faces are part of the initial HTML. Any separate HTTP font
-    // request would reintroduce an asynchronous dependency.
-    await page.route('**/*', async route => {
-      const request = route.request();
-      if (request.resourceType() === 'font' && /^https?:/.test(request.url())) {
-        fontRequests.push(request.url());
-        await route.abort();
-      } else {
-        await route.continue();
-      }
-    });
     const cdp = await page.context().newCDPSession(page);
     const events = [];
     if (process.env.AUDIT_CPU_RATE) await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.AUDIT_CPU_RATE) });
@@ -311,7 +316,7 @@ try {
     await cdp.send('DOM.enable');
     await cdp.send('CSS.enable');
     const { root } = await cdp.send('DOM.getDocument');
-    for (const [selector, family] of [['main h1', 'JVV Site Sans'], ['main h1 span', 'JVV Editorial Serif'], ['main p', 'JVV Site Sans']]) {
+    for (const [selector, family] of [['main h1', 'JVV Editorial Serif'], ['main h1 span', 'JVV Editorial Serif'], ['main p', 'JVV Site Sans']]) {
       const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector });
       assert.ok(nodeId, 'rendered text node: ' + selector);
       const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
@@ -319,8 +324,8 @@ try {
         selector + ' must use actual embedded ' + family + ': ' + JSON.stringify(fonts));
     }
     assert.equal(await page.locator('main h1 span').evaluate(el => getComputedStyle(el).fontStyle), 'italic');
-    // Preserve the pre-SEO site's intended sans/serif roles, not just the font files.
-    for (const [selector, family] of [['.hero-title', 'JVV Site Sans'], ['.hero-title .serif', 'JVV Editorial Serif'], ['#projects h2', 'JVV Editorial Serif'], ['.project-title', 'JVV Site Sans'], ['.glass-nav .serif', 'JVV Editorial Serif']]) {
+    // The historical root HTML explicitly assigned Playfair Display to h1/h2/h3 and .serif.
+    for (const [selector, family] of [['.hero-title', 'JVV Editorial Serif'], ['.hero-title .serif', 'JVV Editorial Serif'], ['#projects h2', 'JVV Editorial Serif'], ['.project-title', 'JVV Editorial Serif'], ['.glass-nav .serif', 'JVV Editorial Serif']]) {
       assert.ok((await page.locator(selector).first().evaluate(el => getComputedStyle(el).fontFamily)).includes(family), selector + ' typography role');
     }
     const fcpMs = await page.evaluate(() => performance.getEntriesByName('first-contentful-paint')[0].startTime);
@@ -338,7 +343,8 @@ try {
     const settledMark = events.find(event => event.name === 'audit-settled');
     assert.ok(settledMark, 'trace must contain settled marker');
     assert.ok(frames.length >= 2 && frames.at(-1).ts >= settledMark.ts,
-      'trace must capture both real contentful paint and a settled frame');
+      'trace must capture both contentful and settled frames');
+    assert.ok(frames[0].ts - fcp.ts <= 20_000, 'first captured frame must be within 20ms of FCP; otherwise coverage is incomplete');
 
     const firstFrame = frames[0].args.snapshot;
     const finalFrame = frames.at(-1).args.snapshot;
@@ -392,7 +398,6 @@ try {
       }, { differentFrames, finalFrame });
       assert.ok(compare.every(diff => diff === 0), 'contentful-to-settled filmstrip changed pixels: ' + compare.join(', '));
     }
-    assert.deepEqual(fontRequests, [], 'no HTTP font requests during initial or settled rendering');
     assert.deepEqual(after, before, 'hero text geometry stays identical from first contentful paint through settled rendering');
     console.log('FCP filmstrip: ' + frames.length + ' frames, pixel-identical; FCP ' + Math.round(fcpMs) + ' ms');
   });
@@ -416,6 +421,7 @@ try {
         await load(page, new URL(route, url).href);
         assert.equal(new URL(page.url()).pathname, route, 'direct static project URL');
         assert.equal(await page.locator('h1').count(), 1);
+        assert.ok((await page.locator('main h1').evaluate(el => getComputedStyle(el).fontFamily)).includes('JVV Editorial Serif'), 'project heading preserves editorial typeface');
         const normalizedTitle = value => value.toLowerCase().replace(/[^a-z0-9]/g, '');
         assert.ok(normalizedTitle(await page.locator('main h1').textContent()).includes(normalizedTitle(project.title)),
           'project-specific visible heading: ' + project.title);

@@ -18,6 +18,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - run: node --test scripts/audit-browser-contract.test.mjs scripts/audit-lighthouse-contract.test.mjs scripts/audit-social-card-contract.test.mjs scripts/audit-typography-source.test.mjs
       - run: npm run build:prod
       - run: npm run audit:static
       - run: npx playwright install --with-deps chromium
@@ -35,9 +36,9 @@ jobs:
           done
           curl --fail --silent http://127.0.0.1:8080/ > /dev/null
           npm run audit:browser -- http://127.0.0.1:8080/
-          npm run audit:lighthouse -- http://127.0.0.1:8080/
+          node scripts/audit-lighthouse-hosted.mjs http://127.0.0.1:8080/
           for slug in code-runner-web-component termino-js emoji-fallback-js; do
-            LH_RUNS=1 LH_ARTIFACT_DIR="audit-results/lighthouse/$slug" npm run audit:lighthouse -- "http://127.0.0.1:8080/projects/$slug/"
+            LH_RUNS=1 LH_ARTIFACT_DIR="audit-results/lighthouse/$slug" node scripts/audit-lighthouse-hosted.mjs "http://127.0.0.1:8080/projects/$slug/"
           done
       - name: Publish audit evidence
         if: always()

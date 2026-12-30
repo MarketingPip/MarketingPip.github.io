@@ -2,18 +2,22 @@ import { readFileSync, statSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import { projects } from '../src/projects.mjs';
+import { validateSocialCard } from './audit-social-card-contract.mjs';
 
 const base = 'https://marketingpip.github.io/';
 const paths = ['/', ...projects.map(project => '/projects/' + project.slug + '/')];
 const docs = new Map(paths.map(path => [path, readFileSync('dist' + path + 'index.html', 'utf8')]));
 const titles = new Set();
 const descriptions = new Set();
+const socialCard = readFileSync('dist/assets/imgs/social-card.png');
 
 function checkAsset(path) {
   assert.ok(statSync('dist' + path).size > 0, path);
 }
 for (const [path, html] of docs) {
   const canonical = new URL(path, base).href;
+  try { validateSocialCard(html, socialCard); }
+  catch (error) { throw new Error(path + ' social card: ' + error.message, { cause: error }); }
   const required = [
     ['doctype', /<!doctype html>/i],
     ['viewport', /<meta name="viewport"/i],

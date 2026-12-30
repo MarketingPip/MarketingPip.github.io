@@ -5,10 +5,10 @@ hydration, remote scripts or delayed stylesheet loader is needed to render the
 page. The production build compiles Tailwind and inlines the complete minified
 CSS (7 KB gzip budget) so even a direct fragment URL is fully styled at paint.
 The original visual typography is restored using licensed Latin WOFF2 subsets
-of Inter and Playfair Display (including italic). The original sans/serif roles
-are preserved: body, first name and ordinary project headings use Inter; the
-explicit editorial serif elements (surname, logo, section labels and quote) use
-Playfair Display. The font faces are inline,
+of Inter and Playfair Display (including italic). The historical production root HTML at commit `3acb32ec355073048bdff859df0427025f45a52f`
+explicitly assigned Inter to body and Playfair Display to h1, h2, h3 and .serif.
+Those roles, including the heading and editorial serif elements, are restored.
+The additional project-card h4 titles retain the same historical heading face. The font faces are inline,
 and a short head script starts their decoding before body layout. This avoids
 an independent font request and late stylesheet injection. It is a measured
 rendering strategy, not a universal guarantee against invisible or fallback
@@ -28,7 +28,7 @@ or keyword-stuffed pages are introduced.
 
 ## Reproduce the release checks
 
-Use Node 24 and a supported Chromium build:
+Use Node 24. These are the standard hosted build/QA commands, not authorization to run a browser or install packages in the shared local environment:
 
 ```sh
 npm ci
@@ -44,10 +44,12 @@ In another terminal:
 export CHROME_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
 export AUDIT_ARTIFACT_DIR=audit-results/browser
 npm run audit:browser -- http://127.0.0.1:8080/
-npm run audit:lighthouse -- http://127.0.0.1:8080/
+
+# Do not launch this locally: the local audit:lighthouse entry remains on HOLD.
+# The isolated hosted quality workflow alone uses audit-lighthouse-hosted.mjs.
 ```
 
-The pull request workflow runs these same commands and uploads screenshots,
+The pull request workflow proposes normal sandboxed Playwright launch and a fixed Lighthouse argument plan with no sandbox-disable flags. Pinned Lighthouse 13.9.1 forwards `--chrome-ignore-default-flags` to chrome-launcher 1.2.3, which otherwise appends a Linux setuid-sandbox-disable flag. The fixed plan ignores those defaults and supplies a small explicit background-network-reducing startup flag set; this is not a network containment mechanism. It preserves the local Lighthouse fail-closed entry and independently checks exact report URL identities and pinned version. Hosted execution must independently establish actual Chromium sandbox and network containment before claiming admission; removing flags or a green score is not proof. The browser harness pre-registers same-origin GET/HEAD, redirect, service-worker and WebSocket refusal. The workflow uploads screenshots,
 a timestamped first-contentful-paint filmstrip, and Lighthouse JSON/HTML reports.
 It also runs one mobile and one desktop Lighthouse audit on each project route. The gate covers the **median of three runs** for
 mobile and desktop: 95+ Performance, all runs 100 Accessibility/Best
@@ -60,9 +62,11 @@ Browser checks cover layout at 320/390/768/1440 px, initially hidden modal,
 keyboard/focus, anchor scrolling, resize, reduced motion, JS-disabled
 navigation, resource failures and network-independent first paint. The filmstrip
 compares actual compositor frames from FCP through settled rendering, and checks
-which embedded fonts Chromium really used. The project tests cover direct URLs,
+which embedded fonts Chromium really used. It rejects first captured frames more than 20ms after FCP rather than mistaking delayed capture for evidence. The project tests cover direct URLs,
 mobile/desktop/JS-disabled layout and round-trip navigation. Static checks verify
-the built entity graphs, links, assets, sitemap, robots and response-size budgets. Deployment uses the
+the built entity graphs, links, assets, sitemap, robots and response-size budgets.
+Each of four routes must carry exactly one correct Open Graph and Twitter image
+metadata tag; declared image dimensions must match the local PNG IHDR. Deployment uses the
 same fail-fast build and static gate; dependencies are locked with npm ci.
 
 ## Google's entity and indexing process
