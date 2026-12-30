@@ -34,22 +34,49 @@ Use Node 24. These are the standard hosted build/QA commands, not authorization 
 npm ci
 npm run build:prod
 npm run audit:static
-npx playwright install --with-deps chromium
 npm run serve
 ```
 
 In another terminal:
 
 ```sh
-export CHROME_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+# Standard hosted Ubuntu 26.04 image only; use its preinstalled stable Chrome.
+export CHROME_PATH=/opt/google/chrome/chrome
+test -x "$CHROME_PATH" && test -r /etc/apparmor.d/chrome
+version_line="$("$CHROME_PATH" --version)"
+[[ "$version_line" =~ ^Google\ Chrome\ ([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)$ ]]
+export AUDIT_CHROME_VERSION="${BASH_REMATCH[1]}"
+AUDIT_SANDBOX_NONCE="$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")"
+export AUDIT_SANDBOX_NONCE
 export AUDIT_ARTIFACT_DIR=audit-results/browser
+test ! -e "$AUDIT_ARTIFACT_DIR/chrome-sandbox.json"
+test ! -L "$AUDIT_ARTIFACT_DIR/chrome-sandbox.json"
 npm run audit:browser -- http://127.0.0.1:8080/
 
 # Do not launch this locally: the local audit:lighthouse entry remains on HOLD.
 # The isolated hosted quality workflow alone uses audit-lighthouse-hosted.mjs.
 ```
 
-The pull request workflow proposes normal sandboxed Playwright launch and a fixed Lighthouse argument plan with no sandbox-disable flags. Pinned Lighthouse 13.9.1 forwards `--chrome-ignore-default-flags` to chrome-launcher 1.2.3, which otherwise appends a Linux setuid-sandbox-disable flag. The fixed plan ignores those defaults and supplies a small explicit background-network-reducing startup flag set; this is not a network containment mechanism. It preserves the local Lighthouse fail-closed entry and independently checks exact report URL identities and pinned version. Hosted execution must independently establish actual Chromium sandbox and network containment before claiming admission; removing flags or a green score is not proof. The browser harness pre-registers same-origin GET/HEAD, redirect, service-worker and WebSocket refusal. The workflow uploads screenshots,
+The pull request workflow explicitly uses the standard GitHub-hosted Ubuntu
+26.04 image and its preinstalled Google Chrome stable, not a newly downloaded
+Chrome for Testing developer build. The pinned Playwright version supports the
+stable `chrome` channel at `/opt/google/chrome/chrome`; Chromium's AppArmor
+documentation identifies this normal stable binary as the profile-backed
+installation on Ubuntu 23.10 and later. The image's normal policy is not
+changed. Missing executable/profile, unexpected executable or version, or
+inadequate sandbox evidence fails the gate. The exact Playwright browser first
+records `chrome://sandbox` layer-1, PID/network namespaces and Seccomp-BPF
+evidence plus `chrome://version` executable and CDP full product version.
+Lighthouse uses the same explicit Chrome executable, requires this same-job
+positive evidence bound to a freshly generated 256-bit shell nonce and exact
+GitHub run ID, attempt and checkout SHA. Missing or stale identity fails; the
+proof file is created exclusively and an existing path is refused. This is
+freshness correlation, not a security admission credential or local HOLD bypass.
+It checks the report's host browser UA against the
+measured Chrome version (the UA may expose only a reduced major version).
+This confirms browser identity and the prior Playwright sandbox, not a
+same-instance Lighthouse sandbox proof or OS egress containment.
+The fixed Lighthouse argument plan contains no sandbox-disable flags. Pinned Lighthouse 13.9.1 forwards `--chrome-ignore-default-flags` to chrome-launcher 1.2.3, which otherwise appends a Linux setuid-sandbox-disable flag. The fixed plan ignores those defaults and supplies a small explicit background-network-reducing startup flag set; this is not a network containment mechanism. It preserves the local Lighthouse fail-closed entry and independently checks exact report URL identities and pinned version. Hosted execution must independently establish actual Chromium sandbox and network containment before claiming admission; removing flags or a green score is not proof. The browser harness pre-registers same-origin GET/HEAD, redirect, service-worker and WebSocket refusal. The workflow uploads sandbox/identity evidence, screenshots,
 a timestamped first-contentful-paint filmstrip, and Lighthouse JSON/HTML reports.
 It also runs one mobile and one desktop Lighthouse audit on each project route. The gate covers the **median of three runs** for
 mobile and desktop: 95+ Performance, all runs 100 Accessibility/Best

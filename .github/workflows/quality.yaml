@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   audit:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -18,15 +18,25 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: node --test scripts/audit-browser-contract.test.mjs scripts/audit-lighthouse-contract.test.mjs scripts/audit-social-card-contract.test.mjs scripts/audit-typography-source.test.mjs
+      - run: node --test scripts/audit-browser-contract.test.mjs scripts/audit-lighthouse-contract.test.mjs scripts/audit-social-card-contract.test.mjs scripts/audit-typography-source.test.mjs scripts/audit-hosted-chrome-contract.test.mjs
       - run: npm run build:prod
       - run: npm run audit:static
-      - run: npx playwright install --with-deps chromium
       - name: Browser and Lighthouse regression checks
         shell: bash
         run: |
-          export CHROME_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          export CHROME_PATH=/opt/google/chrome/chrome
+          test -x "$CHROME_PATH"
+          test -r /etc/apparmor.d/chrome
+          version_line="$("$CHROME_PATH" --version)"
+          [[ "$version_line" =~ ^Google\ Chrome\ ([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)$ ]]
+          export AUDIT_CHROME_VERSION="${BASH_REMATCH[1]}"
+          printf 'Hosted Google Chrome: %s\n' "$AUDIT_CHROME_VERSION"
+          # Fresh correlation value for this shell only, never an admission credential.
+          AUDIT_SANDBOX_NONCE="$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")"
+          export AUDIT_SANDBOX_NONCE
           export AUDIT_ARTIFACT_DIR=audit-results/browser
+          test ! -e "$AUDIT_ARTIFACT_DIR/chrome-sandbox.json"
+          test ! -L "$AUDIT_ARTIFACT_DIR/chrome-sandbox.json"
           python3 -m http.server 8080 --bind 127.0.0.1 --directory dist > /tmp/site-http.log 2>&1 &
           server=$!
           trap 'kill "$server"' EXIT

@@ -3,12 +3,18 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { auditTarget, guardAuditRequest } from './audit-browser-contract.mjs';
+import { expectedHostedChrome, requireHostedChromeFiles, observeHostedSandbox, requireNewHostedProofPath, writeHostedSandboxProof } from './audit-hosted-chrome-contract.mjs';
 
 const url = auditTarget(process.argv[2] || process.env.AUDIT_URL || 'http://127.0.0.1:8080/');
 const artifactDir = process.env.AUDIT_ARTIFACT_DIR;
 const onlyCase = process.env.AUDIT_CASE;
+const expectedChrome = expectedHostedChrome(process.env);
+requireHostedChromeFiles(expectedChrome);
+assert.ok(artifactDir, 'hosted browser artifact directory required for sandbox evidence');
+const sandboxPath = path.join(artifactDir, 'chrome-sandbox.json');
+requireNewHostedProofPath(sandboxPath);
 const browser = await chromium.launch({
-  executablePath: process.env.CHROME_PATH || undefined,
+  channel: 'chrome',
   headless: true,
   chromiumSandbox: true,
 });
@@ -151,6 +157,11 @@ async function checkAnchor(page, anchor) {
 }
 
 try {
+  const sandboxProof = await observeHostedSandbox(browser, expectedChrome);
+  const { nonce: _nonce, ...loggedProof } = sandboxProof;
+  console.log('Hosted Chrome sandbox: ' + JSON.stringify(loggedProof));
+  await mkdir(artifactDir, { recursive: true });
+  await writeHostedSandboxProof(sandboxPath, sandboxProof, expectedChrome);
   for (const width of [320, 390, 768, 1440]) {
     await test('layout-' + width, { viewport: { width, height: 844 } }, async page => {
       await load(page);
