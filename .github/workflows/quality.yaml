@@ -27,8 +27,16 @@ jobs:
           export CHROME_PATH=/opt/google/chrome/chrome
           test -x "$CHROME_PATH"
           test -r /etc/apparmor.d/chrome
-          version_line="$("$CHROME_PATH" --version)"
-          [[ "$version_line" =~ ^Google\ Chrome\ ([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)$ ]]
+          if ! version_line="$("$CHROME_PATH" --version)"; then
+            printf '%s\n' 'Hosted Chrome version probe failed.' >&2
+            exit 1
+          fi
+          # Chrome stable prints an empty channel with one trailing ASCII space.
+          stable_version_pattern='^Google Chrome ([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+) ?$'
+          if ! [[ "$version_line" =~ $stable_version_pattern ]]; then
+            printf '%s\n' 'Hosted Chrome version probe returned an unsupported stable format.' >&2
+            exit 1
+          fi
           export AUDIT_CHROME_VERSION="${BASH_REMATCH[1]}"
           printf 'Hosted Google Chrome: %s\n' "$AUDIT_CHROME_VERSION"
           # Fresh correlation value for this shell only, never an admission credential.

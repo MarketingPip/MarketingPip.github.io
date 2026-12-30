@@ -43,8 +43,15 @@ In another terminal:
 # Standard hosted Ubuntu 26.04 image only; use its preinstalled stable Chrome.
 export CHROME_PATH=/opt/google/chrome/chrome
 test -x "$CHROME_PATH" && test -r /etc/apparmor.d/chrome
-version_line="$("$CHROME_PATH" --version)"
-[[ "$version_line" =~ ^Google\ Chrome\ ([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)$ ]]
+if ! version_line="$("$CHROME_PATH" --version)"; then
+  printf '%s\n' 'Hosted Chrome version probe failed.' >&2
+  exit 1
+fi
+stable_version_pattern='^Google Chrome ([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+) ?$'
+if ! [[ "$version_line" =~ $stable_version_pattern ]]; then
+  printf '%s\n' 'Hosted Chrome version probe returned an unsupported stable format.' >&2
+  exit 1
+fi
 export AUDIT_CHROME_VERSION="${BASH_REMATCH[1]}"
 AUDIT_SANDBOX_NONCE="$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")"
 export AUDIT_SANDBOX_NONCE
@@ -63,7 +70,11 @@ Chrome for Testing developer build. The pinned Playwright version supports the
 stable `chrome` channel at `/opt/google/chrome/chrome`; Chromium's AppArmor
 documentation identifies this normal stable binary as the profile-backed
 installation on Ubuntu 23.10 and later. The image's normal policy is not
-changed. Missing executable/profile, unexpected executable or version, or
+changed. Chrome's stable `--version` formatter prints an empty channel
+suffix after a separator space (the direct executable can also log its normal
+channel-file fallback on stderr). The hosted version probe admits the exact
+Google Chrome four-part stable version with at most that one ASCII trailing
+space, and rejects non-stable channel names, extra output or command failure. Missing executable/profile, unexpected executable or version, or
 inadequate sandbox evidence fails the gate. The exact Playwright browser first
 records `chrome://sandbox` layer-1, PID/network namespaces and Seccomp-BPF
 evidence plus `chrome://version` executable and CDP full product version.

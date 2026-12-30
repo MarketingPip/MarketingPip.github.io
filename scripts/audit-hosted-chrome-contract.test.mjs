@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { readFileSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import * as contract from './audit-hosted-chrome-contract.mjs';
 const { expectedHostedChrome, validateHostedSandbox, validateHostedLighthouseBrowser, observeHostedSandbox, hostedChromePath, requireNewHostedProofPath, writeHostedSandboxProof, readHostedSandboxProof } = contract;
 const version='159.0.8154.58';
@@ -124,4 +125,30 @@ test('workflow uses preinstalled stable channel, same exact executable and actua
  assert.match(workflow,/test ! -L .*chrome-sandbox\.json/);
  assert.match(lighthouse,/validateHostedLighthouseBrowser\(report, expectedChrome\)/);
  assert.doesNotMatch(browser+lighthouse,/--no-sandbox|--disable-setuid-sandbox/);
+});
+
+
+test('actual hosted shell version preflight accepts Chrome stable separator, refuses malformed output and command failure',()=>{
+ const lines=readFileSync(new URL('../.github/workflows/quality.yaml',import.meta.url),'utf8').split('\n');
+ const start=lines.findIndex(l=>/^\s*(?:if ! )?version_line=/.test(l));
+ const end=lines.findIndex((l,i)=>i>start&&l.includes("printf 'Hosted Google Chrome:"));
+ assert.ok(start>=0&&end>start,'exact hosted version preflight block');
+ const block=lines.slice(start,end+1).map(l=>l.slice(10)).join('\n');
+ // Only the exact preflight shell fragment executes, using an inert shell
+ // function in place of system Chrome. No browser executable or network.
+ const run=(output,code=0)=>spawnSync('bash',['-e','-o','pipefail','-c',
+  'fake_chrome() { test "$1" = --version; printf "%s\\n" "$FAKE_VERSION_OUTPUT"; return "$FAKE_VERSION_EXIT"; }\nCHROME_PATH=fake_chrome\n'+block],{
+   encoding:'utf8',env:{...process.env,FAKE_VERSION_OUTPUT:output,FAKE_VERSION_EXIT:String(code)}
+  });
+ for(const output of ['Google Chrome '+version,'Google Chrome '+version+' ']){
+  const r=run(output);assert.equal(r.status,0,r.stderr);
+  assert.equal(r.stdout,'Hosted Google Chrome: '+version+'\n');
+ }
+ for(const output of ['Google Chrome '+version+'  ','Google Chrome '+version+'\t','Google Chrome '+version+' beta','Google Chrome '+version+' extended','Google Chrome '+version+'.999',' Chromium '+version,'Chromium '+version,'Google Chrome '+version+'\nextra','']){
+  const r=run(output);assert.notEqual(r.status,0);assert.match(r.stderr,/unsupported stable format/);
+  assert.doesNotMatch(r.stdout,/Hosted Google Chrome:/);
+ }
+ const failure=run('Google Chrome '+version,7);
+ assert.notEqual(failure.status,0);assert.match(failure.stderr,/version probe failed/);
+ assert.doesNotMatch(failure.stdout,/Hosted Google Chrome:/);
 });
