@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{TITLE}}</title>
+  <meta name="description" content="{{DESCRIPTION}}">
+  <meta name="theme-color" content="#f8f7f2">
+  <meta name="author" content="Jared Van Valkengoed">
+  <meta name="robots" content="index, follow">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Jared Van Valkengoed">
+  <meta property="og:title" content="{{TITLE}}">
+  <meta property="og:description" content="{{DESCRIPTION}}">
+  <meta property="og:url" content="{{CANONICAL}}">
+  <meta property="og:image" content="https://marketingpip.github.io/assets/imgs/social-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Jared Van Valkengoed, Developer and Entrepreneur">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{TITLE}}">
+  <meta name="twitter:description" content="{{DESCRIPTION}}">
+  <meta name="twitter:image" content="https://marketingpip.github.io/assets/imgs/social-card.png">
+  <meta name="twitter:image:alt" content="Jared Van Valkengoed, Developer and Entrepreneur">
+  <link rel="canonical" href="{{CANONICAL}}">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/imgs/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/assets/imgs/android-chrome-192x192.png">
+  <link rel="apple-touch-icon" href="/assets/imgs/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/styles.min.css">
+  <script type="application/ld+json">{{SCHEMA}}</script>
+</head>
+<body>
+  <!-- SITE_HEADER -->
+  <main id="main-view" tabindex="-1" class="max-w-4xl mx-auto px-6 pt-28 pb-20">
+    <a href="/#projects" class="text-sm text-stone-600 hover:text-stone-900 underline underline-offset-4">All projects</a>
+    <header class="mt-8 mb-10">
+      <p class="project-category">{{CATEGORY}}</p>
+      <h1 class="project-page-title font-bold leading-tight mb-5">{{NAME}}</h1>
+      <p class="text-lg leading-relaxed text-stone-700 max-w-2xl">{{SUMMARY}}</p>
+      <p class="text-sm mt-4 text-stone-600">Developed by <a href="/" class="underline underline-offset-4">Jared Van Valkengoed</a> · <a href="https://github.com/MarketingPipeline" class="underline underline-offset-4">MarketingPipeline</a></p>
+      <div class="flex flex-wrap gap-3 mt-7">
+        <a href="{{REPO}}" class="border border-stone-900 px-5 py-3 text-xs font-bold uppercase tracking-widest hover:bg-stone-900 hover:text-white transition">Source code on GitHub</a>
+        <a href="{{DEMO}}" class="border border-stone-300 px-5 py-3 text-xs font-bold uppercase tracking-widest hover:border-stone-900 transition">{{DEMO_LABEL}}</a>
+      </div>
+    </header>
+    <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 border-y border-stone-200 py-6 mb-10 text-sm">
+      <div><dt class="project-category mb-1">Language</dt><dd>JavaScript</dd></div>
+      <div><dt class="project-category mb-1">License</dt><dd><a href="{{LICENSE_URL}}" class="underline underline-offset-4">{{LICENSE}}</a></dd></div>
+    </dl>
+    <article class="space-y-10">
+      <section>
+        <h2 class="serif text-2xl mb-4">What it solves</h2>
+        <p class="text-stone-700 leading-relaxed">{{PROBLEM}}</p>
+      </section>
+      <section>
+        <h2 class="serif text-2xl mb-4">How it works</h2>
+        <p class="text-stone-700 leading-relaxed">{{IMPLEMENTATION}}</p>
+        {{UPSTREAM}}
+        <p class="text-stone-700 leading-relaxed mt-4 mb-3">{{EXAMPLE_INTRO}}</p>
+        <pre class="code-example" tabindex="0" role="region" aria-label="Code example"><code>{{EXAMPLE}}</code></pre>
+        <a href="{{DOCS}}" class="text-sm underline underline-offset-4 inline-block mt-4">Read the project documentation</a>
+      </section>
+      <section class="border-t border-stone-200 pt-8">
+        <h2 class="serif text-2xl mb-5">Independent coverage</h2>
+        <div class="space-y-4">{{COVERAGE}}</div>
+      </section>
+    </article>
+    <div class="mt-12 pt-6 border-t border-stone-200 flex flex-wrap items-center justify-between gap-4 text-sm">
+      <a href="/#projects" class="underline underline-offset-4">Explore all projects</a>
+      <a href="/" class="text-stone-600 underline underline-offset-4">About Jared Van Valkengoed</a>
+    </div>
+  </main>
+  <!-- SITE_FOOTER -->
+  <!-- SITE_MENU -->
+</body>
+</html>

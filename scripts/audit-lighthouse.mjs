@@ -2,11 +2,14 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
+import { lighthouseTarget, lighthouseArgs, requireLighthouseLiveAdmission, validateLighthouseReport } from './audit-lighthouse-contract.mjs';
 
-const url = process.argv[2] ?? 'http://127.0.0.1:8080/';
+const url = lighthouseTarget(process.argv[2] ?? 'http://127.0.0.1:8080/');
 const dir = process.env.LH_ARTIFACT_DIR ?? 'audit-results/lighthouse';
 const runs = Number(process.env.LH_RUNS ?? 3);
 assert.ok(Number.isInteger(runs) && runs >= 1 && runs <= 5, 'LH_RUNS must be 1–5');
+// Fail closed before any filesystem artifact or Lighthouse/Chrome launch.
+requireLighthouseLiveAdmission();
 mkdirSync(dir, { recursive: true });
 const metrics = ['first-contentful-paint', 'largest-contentful-paint', 'speed-index', 'total-blocking-time', 'cumulative-layout-shift'];
 const categories = ['performance', 'accessibility', 'best-practices', 'seo'];
@@ -17,16 +20,11 @@ for (const mode of ['mobile', 'desktop']) {
   const samples = [];
   for (let i = 1; i <= runs; i++) {
     const file = join(dir, `${mode}-${i}`);
-    const result = spawnSync(process.execPath, [
-      'node_modules/lighthouse/cli/index.js', url, '--quiet', '--no-enable-error-reporting',
-      '--only-categories=performance,accessibility,best-practices,seo',
-      '--chrome-flags=--headless --no-sandbox --disable-dev-shm-usage',
-      '--output=json', '--output=html', `--output-path=${file}`,
-      ...(mode === 'desktop' ? ['--preset=desktop'] : []),
-    ], { stdio: 'inherit', env: process.env });
+    const result = spawnSync(process.execPath, lighthouseArgs(url, mode, file),
+      { stdio: 'inherit', env: process.env });
     assert.equal(result.status, 0, `${mode} Lighthouse run ${i}`);
-    const report = JSON.parse(readFileSync(file + '.report.json', 'utf8'));
-    assert.ok(!report.runtimeError, `${mode} runtime error`);
+    const report = validateLighthouseReport(
+      JSON.parse(readFileSync(file + '.report.json', 'utf8')), url);
     const scores = Object.fromEntries(categories.map(id => {
       const score = report.categories[id]?.score;
       assert.equal(typeof score, 'number', `${id} score unavailable`);
